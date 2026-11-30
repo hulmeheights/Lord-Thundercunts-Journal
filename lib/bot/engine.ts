@@ -1,3 +1,4 @@
+import { TRADING_PAUSED } from "@/lib/pause";
 import "server-only";
 import { db } from "../db";
 import { randomToken, sha256 } from "../crypto";
@@ -64,7 +65,8 @@ export async function dayPnl(book: "paper" | "live", now = new Date()): Promise<
 export async function handleAlert(raw: string, a: Alert, now = new Date()): Promise<{ status: string }> {
   const sql = await db();
   const d = a.data;
-  const [{ mode }] = await sql<{ mode: BotMode }[]>`select mode from bot_settings where id = 1`;
+  const [{ mode: setMode }] = await sql<{ mode: BotMode }[]>`select mode from bot_settings where id = 1`;
+  const mode: BotMode = TRADING_PAUSED ? "off" : setMode;
   const session = sessionOf(now);
   const signalId = `sig_${sha256(`${raw}|${Math.floor(now.getTime() / 90_000)}`).slice(0, 24)}`;
   const handoff = d.event === "entry" && mode === "live" ? "waiting" : null;
@@ -214,7 +216,8 @@ export const signalKey = (id: string) => `sig_${sha256(`tv|${id}`).slice(0, 24)}
  */
 export async function handleSignal(sig: SorSignal, now = new Date()): Promise<{ status: string }> {
   const sql = await db();
-  const [{ mode }] = await sql<{ mode: BotMode }[]>`select mode from bot_settings where id = 1`;
+  const [{ mode: setMode }] = await sql<{ mode: BotMode }[]>`select mode from bot_settings where id = 1`;
+  const mode: BotMode = TRADING_PAUSED ? "off" : setMode;
   const key = signalKey(sig.id);
   const stored = withoutSecret(sig);
   const fresh = await sql`

@@ -1,3 +1,4 @@
+import { TRADING_PAUSED } from "@/lib/pause";
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { safeEqual } from "@/lib/crypto";
@@ -23,8 +24,10 @@ export async function GET(request: Request) {
   const results = await syncAll({ staleMinutes: 45 });
   const reminders = await sendDueReminders().catch(() => null);
   await refreshNews().catch(() => null);
-  await import("@/lib/pass/server").then((m) => m.passHeartbeatCheck()).catch(() => null);
-  await macWatchdog().catch(() => null);
+  if (!TRADING_PAUSED) {
+    await import("@/lib/pass/server").then((m) => m.passHeartbeatCheck()).catch(() => null);
+    await macWatchdog().catch(() => null);
+  }
   // Strategy health: catch any close the instant check missed, and the Sunday 18:00 UK summary.
   await import("@/lib/bot/healthCheck").then(async (m) => { await m.checkHealth(); await m.weeklyHealth(); }).catch(() => null);
   return NextResponse.json({ ok: true, reminders, results: results.map((r) => ({ connection: r.connection, ok: r.ok, newFills: r.newFills ?? 0 })) });

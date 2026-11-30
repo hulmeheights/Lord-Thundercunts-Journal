@@ -1,3 +1,4 @@
+import { PausedNote } from "@/components/PausedNote";
 import { passState } from "@/lib/data/pass";
 import { runnerStatus } from "@/lib/bot/runner";
 import { getSettings } from "@/lib/data/settings";
@@ -87,6 +88,7 @@ export default async function PassPage() {
         sub="One TradingView alert sends every C trade (Asia, London, New York) and every safe SOR trade. Each account decides by its own stage: its size, its stop, and a target that is exactly what that account still needs today. Your Mac places the orders and guards each account's target until the trade is closed."
         meta={<Meta value={p.on ? "On" : "Off"} tone={p.on ? "pos" : null} caption={`${on.length} ${on.length === 1 ? "account" : "accounts"} on · ${live.length} on real orders · Mac ${runner.online ? "connected" : runner.paired ? "not connected" : "not set up"}`} />}
       />
+      <PausedNote />
 
       <ul className="reveal -mt-2 max-w-3xl border-y border-line" aria-label="Is everything ready">
         {lights.map((l) => (

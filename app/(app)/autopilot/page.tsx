@@ -1,3 +1,4 @@
+import { PausedNote } from "@/components/PausedNote";
 import { headers } from "next/headers";
 import { getSettings } from "@/lib/data/settings";
 import { autopilotState, type BotTradeView } from "@/lib/data/bot";
@@ -166,6 +167,7 @@ export default async function AutopilotPage({ searchParams }: { searchParams: Pr
         sub="Your MNQ Session Open Reversal strategy fires on TradingView. The bot on your Mac applies your rules and places the bracketed orders from your own computer; this page holds your settings and keeps the book."
         meta={<Meta value={live ? <LiveLight>Live</LiveLight> : s.mode === "off" ? "Off" : "Paper"} tone={live ? "pos" : null} caption={`${on} ${on === 1 ? "account" : "accounts"} on${s.lastSignal ? ` · last alert ${when(s.lastSignal.at)}` : " · no alerts yet"}`} />}
       />
+      <PausedNote />
 
       {hl && !hl.ok && (
         <div role="alert" className="mb-4 border border-neg/60 bg-neg/10 px-4 py-3 font-mono text-[11.5px] leading-[1.7] text-neg">

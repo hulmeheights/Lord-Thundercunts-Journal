@@ -1,3 +1,4 @@
+import { TRADING_PAUSED, pausedCatchUp } from "@/lib/pause";
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -65,6 +66,15 @@ async function context() {
  * 20 seconds so an alert reaches it within half a second, with your settings.
  */
 export async function GET(req: Request) {
+  // Paused: nap without touching the database, except a few check-ins a day to settle the track record.
+  if (TRADING_PAUSED) {
+    if (!pausedCatchUp()) return NextResponse.json({ alerts: [], wait: 900, context: {} });
+    if (!(await runnerAuthed(req.headers.get("authorization")))) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+    const sql = await db();
+    await sql`update bot_runner set last_seen = now() where id = 1`;
+    const ctx = await context();
+    return NextResponse.json({ alerts: [], wait: 900, context: { ...ctx, mode: "off", openTrades: [], balancesDue: false } });
+  }
   const nap = napSeconds(new Date());
   if (!(await runnerAuthed(req.headers.get("authorization")))) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
   const sql = await db();
@@ -189,8 +199,12 @@ const Report = z.discriminatedUnion("type", [
 
 /** The Mac reports what it did with an alert (per card), or your accounts and balances (for display and targets). */
 export async function POST(req: Request) {
+  const body = await req.json().catch(() => null);
+  // Paused: the Mac's account list and readiness reports wait for a catch-up, so the database can sleep.
+  const kind = (body as { type?: unknown } | null)?.type;
+  if (TRADING_PAUSED && !pausedCatchUp() && (kind === "accounts" || kind === "ready")) return NextResponse.json({ ok: true, paused: true });
   if (!(await runnerAuthed(req.headers.get("authorization")))) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
-  const parsed = Report.safeParse(await req.json().catch(() => null));
+  const parsed = Report.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "bad report" }, { status: 400 });
   const r = parsed.data;
   const sql = await db();

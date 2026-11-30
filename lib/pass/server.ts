@@ -1,3 +1,4 @@
+import { TRADING_PAUSED } from "@/lib/pause";
 import { db } from "../db";
 import { randomToken } from "../crypto";
 import { zonedToUtc } from "../analytics/time";
@@ -38,7 +39,7 @@ export type PassAccountRow = {
 };
 
 /** Topstep cards place orders from your Mac (or follow on practice); Lucid cards tell you the trade to place yourself. */
-export const modeOf = (a: Pick<PassAccountRow, "firm" | "dry_run">): PassMode => (a.firm === "lucid" ? "signal" : a.dry_run ? "dry" : "live");
+export const modeOf = (a: Pick<PassAccountRow, "firm" | "dry_run">): PassMode => (a.firm === "lucid" ? "signal" : a.dry_run || TRADING_PAUSED ? "dry" : "live");
 export const cfgOf = (a: Pick<PassAccountRow, "firm" | "stage" | "dll" | "settings">): StageCfg => resolve(a.firm, a.stage, a.dll, a.settings);
 const toCard = (a: PassAccountRow): Card => ({ firm: a.firm, stage: a.stage, cfg: cfgOf(a) });
 
@@ -447,7 +448,7 @@ export async function passHeartbeat(script: HbScript, session: HbSession, now = 
   await sql`insert into pass_heartbeats (script, session, at) values (${script}, ${session}, ${now}) on conflict (script) do update set session = excluded.session, at = excluded.at`;
   if (script !== "C") return;
   const [s] = await sql<{ mode: string; ready_push: boolean }[]>`select mode, ready_push from pass_settings where id = 1`;
-  if (s?.mode !== "on" || !s.ready_push) return;
+  if (TRADING_PAUSED || s?.mode !== "on" || !s.ready_push) return;
   const cards = await sql<PassAccountRow[]>`select * from pass_accounts where enabled order by created_at`;
   if (!cards.length) return;
   const [r] = await sql<{ last_seen: Date | null; accounts_at: Date | null }[]>`select last_seen, accounts_at from bot_runner where id = 1`;
