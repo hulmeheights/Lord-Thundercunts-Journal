@@ -190,3 +190,17 @@ test("scoreboard: evals not yet marked are still running; bad qty counts as one"
   assert.equal(s.passRate, 1);
   assert.equal(s.costPerPayout, null);
 });
+
+test("payouts count what you kept after the firm's split", () => {
+  const s = summarizeLedger([
+    e("2026-03-01", "Topstep", "evaluation", 1000),
+    e("2026-03-10", "Topstep", "payout", 11000, { share: 90 }),
+    e("2026-03-12", "Lucid", "payout", 2000),
+  ]);
+  assert.equal(s.paidOut, 11900);
+  assert.equal(s.paidOutGross, 13000);
+  assert.equal(s.net, 10900);
+  assert.equal(s.byFirm.find((f) => f.firm === "Topstep")!.paidOut, 9900);
+  assert.equal(signedAmount({ kind: "payout", amount: 11000, share: 80 }), 8800);
+  assert.equal(signedAmount({ kind: "evaluation", amount: 100, share: 50 }), -100);
+});

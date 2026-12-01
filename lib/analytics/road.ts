@@ -9,7 +9,7 @@
  * That's exact when you work accounts in the order you buy them, and a fair
  * estimate when you don't. Pure functions only, so the maths is unit-tested.
  */
-import { firmKey, qtyOf, type LedgerEntry, type LedgerKind } from "./ledger";
+import { firmKey, keptAmount, qtyOf, type LedgerEntry, type LedgerKind } from "./ledger";
 
 export type Spread = {
   /** How many measurements went in. */
@@ -159,7 +159,7 @@ export function roadToPaid(entries: readonly LedgerEntry[], cost: number, asOf?:
     if (e.kind === "payout") {
       t.payoutDays.push(e.day);
       t.payouts += q;
-      t.paidOut += Math.max(0, e.amount);
+      t.paidOut += Math.max(0, keptAmount(e));
     }
     if (e.kind === "evaluation" || e.kind === "reset") t.attemptSpend += Math.max(0, e.amount);
   }

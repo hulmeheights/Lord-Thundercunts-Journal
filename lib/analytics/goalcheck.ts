@@ -8,7 +8,7 @@
  */
 import type { Trade, TradingRules } from "../types";
 import { fmtMoney } from "../format";
-import { qtyOf, type LedgerEntry } from "./ledger";
+import { keptAmount, qtyOf, type LedgerEntry } from "./ledger";
 import { missionDays } from "./mission";
 import { evaluateRules } from "./rules";
 import { detectTilt } from "./tilt";
@@ -242,7 +242,7 @@ export function checkGoal(m: GoalMeasure, start: string, byDay: string | null, a
       m.metric === "net"
         ? trades.map((t) => ({ day: dayKey(t.entryTime, ctx.tz), v: t.netPnl }))
         : m.metric === "paidOut"
-          ? led.filter((e) => e.kind === "payout").map((e) => ({ day: e.day, v: Math.max(0, e.amount) }))
+          ? led.filter((e) => e.kind === "payout").map((e) => ({ day: e.day, v: Math.max(0, keptAmount(e)) }))
           : led.filter((e) => e.kind === (m.metric === "payouts" ? "payout" : "passed")).map((e) => ({ day: e.day, v: qtyOf(e) }));
     let have = 0;
     let reachedOn: string | null = null;

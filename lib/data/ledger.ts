@@ -12,6 +12,7 @@ type LedgerRow = {
   amount: string | number; // numeric(12,2) arrives as a string
   qty: number;
   note: string | null;
+  share: string | number | null;
   created_at: Date | string | null;
 };
 
@@ -25,6 +26,7 @@ function rowToEntry(r: LedgerRow): LedgerEntry {
     amount: Number(r.amount),
     qty: r.qty ?? 1,
     note: r.note,
+    share: r.share == null ? null : Number(r.share),
     createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
   };
 }
@@ -38,7 +40,7 @@ export type LedgerBook = "manual" | "autopilot";
 export async function listLedger(book: LedgerBook | "all" = "all"): Promise<LedgerEntry[]> {
   const sql = await db();
   const rows = await sql<LedgerRow[]>`
-    select id, day, firm, account, kind, amount, qty, note, created_at
+    select id, day, firm, account, kind, amount, qty, note, share, created_at
     from prop_ledger
     where ${book === "all"} or book = ${book}
     order by day desc, created_at desc
@@ -53,9 +55,9 @@ export async function insertLedgerEntry(e: NewLedgerEntry): Promise<LedgerEntry>
   const sql = await db();
   const id = `led_${randomToken(12)}`;
   const rows = await sql<LedgerRow[]>`
-    insert into prop_ledger (id, day, firm, account, kind, amount, qty, note, book)
-    values (${id}, ${e.day}, ${e.firm}, ${e.account}, ${e.kind}, ${e.amount.toFixed(2)}, ${e.qty}, ${e.note}, ${e.book ?? "manual"})
-    returning id, day, firm, account, kind, amount, qty, note, created_at
+    insert into prop_ledger (id, day, firm, account, kind, amount, qty, note, book, share)
+    values (${id}, ${e.day}, ${e.firm}, ${e.account}, ${e.kind}, ${e.amount.toFixed(2)}, ${e.qty}, ${e.note}, ${e.book ?? "manual"}, ${e.kind === "payout" && e.share != null && e.share < 100 ? e.share.toFixed(2) : null})
+    returning id, day, firm, account, kind, amount, qty, note, share, created_at
   `;
   return rowToEntry(rows[0]!);
 }

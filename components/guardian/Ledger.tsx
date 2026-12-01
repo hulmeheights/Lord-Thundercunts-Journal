@@ -1,7 +1,7 @@
 import { Bars } from "@/components/m/Bars";
 import { LineChart } from "@/components/m/LineChart";
 import { Num, Panel, Section, Stats, Tag } from "@/components/m";
-import { KIND_LABEL, groupByMonth, isInflow, isOutcome, qtyOf, signedAmount, type LedgerEntry, type LedgerSummary } from "@/lib/analytics/ledger";
+import { KIND_LABEL, firmKey, groupByMonth, isInflow, isOutcome, qtyOf, shareOf, signedAmount, type LedgerEntry, type LedgerSummary } from "@/lib/analytics/ledger";
 import { fmtMoney } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Figure, Money } from "./Figure";
@@ -104,7 +104,14 @@ function EntryRow({ e, d }: { e: LedgerEntry; d: number }) {
             {q} {q === 1 ? "acct" : "accts"}
           </span>
         ) : (
-          <Num value={v} cents className="text-[clamp(14px,1.4vw,15.5px)] tracking-[-0.01em]" />
+          <>
+            <Num value={v} cents className="text-[clamp(14px,1.4vw,15.5px)] tracking-[-0.01em]" />
+            {shareOf(e) < 1 && (
+              <div className="mt-1 font-mono text-[9.5px] tracking-[0.06em] text-ink-4">
+                {Math.round(shareOf(e) * 10000) / 100}% of {fmtMoney(e.amount, { cents: e.amount % 1 !== 0 })}
+              </div>
+            )}
+          </>
         )}
       </div>
       <div className="relative -my-1 justify-self-end [grid-area:x]">
@@ -189,6 +196,9 @@ export async function LedgerSection({
   // The list opens the way you left it: minimised or not.
   const minimised = (await cookies()).get(LEDGER_MIN_COOKIE)?.value === "1";
   const accounts = [...new Set(entries.map((e) => e.account).filter((a): a is string => !!a))].slice(0, 30);
+  // Each firm's most recent payout split (entries are newest first), so the next payout starts on it.
+  const splits: Record<string, number> = {};
+  for (const e of entries) if (e.kind === "payout" && !(firmKey(e.firm) in splits)) splits[firmKey(e.firm)] = Math.round(shareOf(e) * 10000) / 100;
   const curve = [0, ...s.byMonth.map((m) => m.cumNet)];
   const curveLabels = ["Start", ...s.byMonth.map((m) => monthLabel(m.month))];
   const notes = insights(s);
@@ -277,8 +287,14 @@ export async function LedgerSection({
               size="lg"
               value={money(s.paidOut)}
               tone={s.paidOut > 0 ? "pos" : null}
-              label="Paid out"
-              sub={s.payouts ? `${s.payouts} ${s.payouts === 1 ? "payout" : "payouts"} received` : "the first one changes everything"}
+              label={s.paidOutGross > s.paidOut + 0.004 ? "Paid out · yours after splits" : "Paid out"}
+              sub={
+                s.paidOutGross > s.paidOut + 0.004
+                  ? `${money(s.paidOutGross)} before splits · ${s.payouts} ${s.payouts === 1 ? "payout" : "payouts"}`
+                  : s.payouts
+                    ? `${s.payouts} ${s.payouts === 1 ? "payout" : "payouts"} received`
+                    : "the first one changes everything"
+              }
               d={80}
             />
             <Figure
@@ -369,7 +385,7 @@ export async function LedgerSection({
       )}
 
       <div id={`${id}-entries`} className={cn("scroll-mt-24", s.count > 0 && "mt-[clamp(4.5rem,11vh,8rem)]")}>
-        <LedgerComposer count={s.count} today={today} firms={firms} accounts={accounts} book={book} />
+        <LedgerComposer count={s.count} today={today} firms={firms} accounts={accounts} book={book} splits={splits} />
 
         {s.count > 0 && (
           <LedgerList count={entries.length} months={groups.length} initialMin={minimised}>

@@ -24,7 +24,7 @@ const RESULT_HINT: Record<(typeof OUTCOME_KINDS)[number], string> = {
   funded_blown: "Funded accounts that were lost.",
 };
 
-type Form = { day: string; firm: string; account: string; kind: LedgerKind; amount: string; qty: string; note: string };
+type Form = { day: string; firm: string; account: string; kind: LedgerKind; amount: string; qty: string; note: string; share: string };
 
 function parseQty(s: string): number | null {
   const n = Number(s);
@@ -42,12 +42,12 @@ const preset = "inline-flex h-9 items-center border px-3.5 font-mono text-[9.5px
 const firmChip = "border-b pb-1 font-mono text-[9px] tracking-[0.18em] uppercase transition-colors duration-300";
 
 /** "+ Add an entry": a calm, collapsible form with quick presets. */
-export function LedgerComposer({ count, today, firms, accounts, book = "manual" }: { count: number; today: string; firms: string[]; accounts: string[]; book?: "manual" | "autopilot" }) {
+export function LedgerComposer({ count, today, firms, accounts, book = "manual", splits = {} }: { count: number; today: string; firms: string[]; accounts: string[]; book?: "manual" | "autopilot"; /** Each firm's last payout split (by firmKey), so the next payout starts on it. */ splits?: Record<string, number> }) {
   const uid = useId().replace(/:/g, "");
   const amountRef = useRef<HTMLInputElement>(null);
   const firmRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(count === 0);
-  const [f, setF] = useState<Form>({ day: today, firm: firms[0] ?? FIRM_SUGGESTIONS[0], account: "", kind: "evaluation", amount: "", qty: "1", note: "" });
+  const [f, setF] = useState<Form>({ day: today, firm: firms[0] ?? FIRM_SUGGESTIONS[0], account: "", kind: "evaluation", amount: "", qty: "1", note: "", share: "" });
   const [autoNote, setAutoNote] = useState(true);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -61,7 +61,12 @@ export function LedgerComposer({ count, today, firms, accounts, book = "manual" 
   const each = parseAmount(f.amount);
   // With several accounts on one line you type the price of one; the ledger keeps the total.
   const amount = each !== null && qty !== null ? Math.round(each * qty * 100) / 100 : null;
-  const signed = amount !== null ? signedAmount({ kind: f.kind, amount }) : null;
+  // Payouts: your split of the gross. Left empty, it's this firm's last split (or 100%).
+  const shareDefault = splits[firmKey(f.firm)] ?? 100;
+  const shareTyped = f.share.trim() === "" ? null : Number(f.share.replace(",", "."));
+  const share = f.kind === "payout" ? (shareTyped ?? shareDefault) : null;
+  const shareBad = share !== null && !(Number.isFinite(share) && share > 0 && share <= 100);
+  const signed = amount !== null ? signedAmount({ kind: f.kind, amount, share: shareBad ? null : share }) : null;
   const firmChoices = [...new Map([...firms, ...FIRM_SUGGESTIONS].map((x) => [firmKey(x), x])).values()].slice(0, 6);
   const knownFirm = firmChoices.some((x) => firmKey(x) === firmKey(f.firm));
 
@@ -75,19 +80,20 @@ export function LedgerComposer({ count, today, firms, accounts, book = "manual" 
       amountRef.current?.focus();
       return setMsg({ ok: false, text: isInflow(f.kind) ? "Type the amount you received." : "Type the amount you paid — 0 if it was free." });
     }
+    if (shareBad) return setMsg({ ok: false, text: "Your split is a percentage from 1 to 100." });
     if (!result && amount === 0 && isInflow(f.kind)) {
       amountRef.current?.focus();
       return setMsg({ ok: false, text: "A payout or refund needs an amount." });
     }
     start(async () => {
       try {
-        const r = await addLedgerEntry({ day: f.day, firm: f.firm, account: f.account || null, kind: f.kind, amount: result ? 0 : amount!, qty, note: f.note || null, book });
+        const r = await addLedgerEntry({ day: f.day, firm: f.firm, account: f.account || null, kind: f.kind, amount: result ? 0 : amount!, qty, note: f.note || null, book, share });
         if (r.ok) {
           const what = result
             ? `${qty} ${KIND_LABEL[f.kind].toLowerCase()}`
-            : fmtMoney(signedAmount({ kind: f.kind, amount: amount! }), { sign: true, cents: true });
+            : fmtMoney(signedAmount({ kind: f.kind, amount: amount!, share }), { sign: true, cents: true });
           setMsg({ ok: true, text: `Added · ${what} · ${f.firm.trim()}` });
-          setF((c) => ({ ...c, amount: "", qty: "1", note: "" }));
+          setF((c) => ({ ...c, amount: "", qty: "1", note: "", share: "" }));
           setAutoNote(true);
         } else setMsg({ ok: false, text: r.error });
       } catch {
@@ -249,6 +255,36 @@ export function LedgerComposer({ count, today, firms, accounts, book = "manual" 
                       onChange={(e) => set({ qty: e.target.value.replace(/[^\d]/g, "") })}
                     />
                   </Field>
+                  {f.kind === "payout" && (
+                    <div className="col-span-full mt-7">
+                      <Field
+                        label="Your split"
+                        hint={
+                          amount !== null && !shareBad ? (
+                            <>
+                              you keep <span className="num whitespace-nowrap text-pos">{fmtMoney(signed!, { cents: true })}</span> of {fmtMoney(amount, { cents: true })}
+                            </>
+                          ) : (
+                            "the % the firm pays you"
+                          )
+                        }
+                      >
+                        <span className="relative block">
+                          <input
+                            className="field num !pr-8"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            aria-label="Your split, percent"
+                            placeholder={String(shareDefault)}
+                            value={f.share}
+                            maxLength={6}
+                            onChange={(e) => set({ share: e.target.value.replace(/[^\d.,]/g, "") })}
+                          />
+                          <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 font-mono text-[13px] text-ink-4">%</span>
+                        </span>
+                      </Field>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <Field label="Firm">

@@ -37,6 +37,7 @@ const Entry = z
     .max(1_000_000)
     .transform((n) => Math.round(n * 100) / 100),
   qty: z.number().int("A whole number of accounts").min(1).max(100).default(1),
+  share: z.number().finite().gt(0, "Your split must be more than 0%").max(100, "Your split can't be over 100%").nullish().transform((n) => (n == null ? null : Math.round(n * 100) / 100)),
   note: z
     .string()
     .nullish()

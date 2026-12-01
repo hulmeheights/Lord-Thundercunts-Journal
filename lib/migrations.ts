@@ -924,4 +924,11 @@ export const MIGRATIONS: { version: number; sql: string }[] = [
       alter table pass_settings add column if not exists ready_push boolean not null default true;
     `,
   },
+  {
+    version: 49,
+    sql: /* sql */ `
+      -- Payouts: your share of the gross amount (the firm's profit split). Empty = you kept all of it.
+      alter table prop_ledger add column if not exists share numeric(5, 2) check (share is null or (share > 0 and share <= 100));
+    `,
+  },
 ];

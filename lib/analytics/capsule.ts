@@ -5,7 +5,7 @@
  */
 import type { Capsule, CapsuleGoal, GoalKind, Trade } from "../types";
 import { fmtMoney } from "../format";
-import { qtyOf, type LedgerEntry } from "./ledger";
+import { keptAmount, qtyOf, type LedgerEntry } from "./ledger";
 import { dailySeries } from "./stats";
 import { detectTilt } from "./tilt";
 import { dayKey } from "./time";
@@ -100,7 +100,7 @@ export function evaluateCapsule(c: Capsule, trades: Trade[], ledger: LedgerEntry
         return reach(n, `${n} ${n === 1 ? "payout" : "payouts"}${final ? "" : " so far"}`);
       }
       case "paidOut": {
-        const n = led.filter((e) => e.kind === "payout").reduce((s, e) => s + Math.max(0, e.amount), 0);
+        const n = led.filter((e) => e.kind === "payout").reduce((s, e) => s + Math.max(0, keptAmount(e)), 0);
         return reach(n, `${fmtMoney(n)}${final ? "" : " so far"}`);
       }
       case "winRate": {

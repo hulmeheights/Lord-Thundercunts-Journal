@@ -25,6 +25,8 @@ export type LedgerEntry = {
   qty: number;
   note: string | null;
   createdAt: string | null;
+  /** Payouts: your share of the gross amount, in percent (the firm's profit split). null = 100%. */
+  share?: number | null;
 };
 
 export const KIND_LABEL: Record<LedgerKind, string> = {
@@ -58,9 +60,20 @@ export function isInflow(kind: LedgerKind): boolean {
 }
 
 /** The entry's effect on the owner's pocket: payouts/refunds positive, costs negative. */
-export function signedAmount(e: Pick<LedgerEntry, "kind" | "amount">): number {
+export function signedAmount(e: Pick<LedgerEntry, "kind" | "amount" | "share">): number {
   if (isOutcome(e.kind)) return 0;
-  return isInflow(e.kind) ? e.amount : -e.amount;
+  return isInflow(e.kind) ? keptAmount(e) : -e.amount;
+}
+
+/** A payout's share as a fraction: 1 when none is set (or it's nonsense). */
+export function shareOf(e: Pick<LedgerEntry, "kind" | "share">): number {
+  const s = Number(e.share);
+  return e.kind === "payout" && e.share != null && Number.isFinite(s) && s > 0 && s <= 100 ? s / 100 : 1;
+}
+
+/** What actually reached you: a payout after the firm's split; every other amount as typed. */
+export function keptAmount(e: Pick<LedgerEntry, "kind" | "amount" | "share">): number {
+  return Math.round(e.amount * shareOf(e) * 100) / 100;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -72,6 +85,8 @@ export type FirmLedger = {
   cost: number;
   received: number;
   paidOut: number;
+  /** Payouts before the profit split. */
+  paidOutGross: number;
   refunds: number;
   net: number;
   evals: number;
@@ -102,8 +117,10 @@ export type LedgerSummary = {
   cost: number;
   /** Everything that came back: payouts plus refunds. */
   received: number;
-  /** Payouts only. */
+  /** Payouts only, after each firm's profit split: what you kept. */
   paidOut: number;
+  /** Payouts before the profit split. */
+  paidOutGross: number;
   refunds: number;
   net: number;
   /** net / cost, or null before anything has been spent. */
@@ -168,19 +185,23 @@ export function summarizeLedger(entries: readonly LedgerEntry[]): LedgerSummary 
   const byKind = Object.fromEntries(LEDGER_KINDS.map((k) => [k, { count: 0, total: 0 }])) as Record<LedgerKind, { count: number; total: number }>;
   const firms = new Map<string, FirmLedger>();
   const months = new Map<string, { spent: number; received: number }>();
-  let spent = 0, received = 0, paidOut = 0, refunds = 0;
+  let spent = 0, received = 0, paidOut = 0, paidOutGross = 0, refunds = 0;
   let firstDay: string | null = null, lastDay: string | null = null;
 
   for (const e of entries) {
     const outcome = isOutcome(e.kind);
-    const amt = outcome ? 0 : Math.max(0, Number.isFinite(e.amount) ? e.amount : 0);
+    const gross = outcome ? 0 : Math.max(0, Number.isFinite(e.amount) ? e.amount : 0);
+    const amt = Math.round(gross * shareOf(e) * 100) / 100;
     const q = qtyOf(e);
     const inflow = isInflow(e.kind);
     byKind[e.kind].count += q;
     byKind[e.kind].total += amt;
     if (inflow) received += amt;
     else spent += amt;
-    if (e.kind === "payout") paidOut += amt;
+    if (e.kind === "payout") {
+      paidOut += amt;
+      paidOutGross += gross;
+    }
     if (e.kind === "refund") refunds += amt;
     if (!firstDay || e.day < firstDay) firstDay = e.day;
     if (!lastDay || e.day > lastDay) lastDay = e.day;
@@ -188,13 +209,14 @@ export function summarizeLedger(entries: readonly LedgerEntry[]): LedgerSummary 
     const key = firmKey(e.firm) || "other";
     const f = firms.get(key) ?? {
       firm: e.firm.trim().replace(/\s+/g, " ") || "Other",
-      spent: 0, cost: 0, received: 0, paidOut: 0, refunds: 0, net: 0, evals: 0, payouts: 0, passed: 0, blown: 0, fundedBlown: 0, passRate: null, entries: 0,
+      spent: 0, cost: 0, received: 0, paidOut: 0, paidOutGross: 0, refunds: 0, net: 0, evals: 0, payouts: 0, passed: 0, blown: 0, fundedBlown: 0, passRate: null, entries: 0,
     };
     f.entries++;
     if (inflow) f.received += amt;
     else f.spent += amt;
     if (e.kind === "payout") {
       f.paidOut += amt;
+      f.paidOutGross += gross;
       f.payouts += q;
     }
     if (e.kind === "refund") f.refunds += amt;
@@ -218,6 +240,7 @@ export function summarizeLedger(entries: readonly LedgerEntry[]): LedgerSummary 
       cost: round2(f.spent - f.refunds),
       received: round2(f.received),
       paidOut: round2(f.paidOut),
+      paidOutGross: round2(f.paidOutGross),
       refunds: round2(f.refunds),
       net: round2(f.received - f.spent),
       passRate: f.passed + f.blown > 0 ? f.passed / (f.passed + f.blown) : null,
@@ -259,6 +282,7 @@ export function summarizeLedger(entries: readonly LedgerEntry[]): LedgerSummary 
     cost,
     received: round2(received),
     paidOut: round2(paidOut),
+    paidOutGross: round2(paidOutGross),
     refunds: round2(refunds),
     net,
     roi: cost > 0 ? net / cost : null,
