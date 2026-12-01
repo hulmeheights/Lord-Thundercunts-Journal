@@ -143,3 +143,19 @@ test("R: a 1R you set for an account beats the worked-out one", async () => {
   assert.equal(summarize(ts, 300).avgWinR, 3);
   assert.equal(summarize(ts, { defaultRisk: 300, accountRisk: { heavy: 600 } }).avgWinR, 2);
 });
+
+test("a funded payout comes off the balance and the cushion", () => {
+  const prop = {
+    enabled: true, firm: "Topstep", preset: "50K" as const, phase: "funded" as const, startBalance: 50000,
+    profitTarget: null, maxLossLimit: 2000, dailyLossLimit: null, consistencyPct: null, maxContracts: null,
+    startDate: "2026-01-01", accountIds: [],
+  };
+  const ts = [trade("2026-10-05", "10:00", 2500), trade("2026-10-06", "10:00", 1500), trade("2026-10-08", "10:00", 200)];
+  const st = propStatus(ts, prop, TZ, [{ day: "2026-10-07", amount: 2000 }]);
+  assert.equal(st.balance, 52200);
+  assert.equal(st.withdrawn, 2000);
+  assert.equal(st.floor, 50000);
+  assert.equal(st.cushion, 2200);
+  assert.equal(st.tradingDays, 3);
+  assert.equal(st.breached, false);
+});

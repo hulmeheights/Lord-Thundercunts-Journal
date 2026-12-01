@@ -10,7 +10,7 @@ import { addDays, dayKey, isWeekend, longDate, minuteOfDay, startOfMonth, startO
 import { bySetup, dailySeries, inRange, riskBasis, summarize } from "@/lib/analytics/stats";
 import { evaluateRules } from "@/lib/analytics/rules";
 import { ringStreak, ringsClosed, ringsForDay } from "@/lib/analytics/rings";
-import { propStatus } from "@/lib/analytics/prop";
+import { propStatus, propWithdrawals } from "@/lib/analytics/prop";
 import { detectTilt } from "@/lib/analytics/tilt";
 import { buildDossier, observerName } from "@/lib/analytics/observer";
 import { fmtMoney, fmtPct } from "@/lib/format";
@@ -181,7 +181,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     : [];
   // Guardian replays the account from its start date, which can reach back past the 90 days loaded above.
   const propTrades = settings.prop.enabled && settings.prop.startDate < from ? await listTrades({ since: new Date(`${addDays(settings.prop.startDate, -1)}T00:00:00Z`) }) : trades;
-  const prop = settings.prop.enabled ? propStatus(propTrades, settings.prop, tz) : null;
+  const prop = settings.prop.enabled ? propStatus(propTrades, settings.prop, tz, propWithdrawals(await listLedger(), settings.prop)) : null;
 
   // The Observer's one-line read on the last 30 days.
   const observer = last30.length

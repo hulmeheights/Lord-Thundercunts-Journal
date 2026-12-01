@@ -90,6 +90,7 @@ export function GuardianHero({ prop, st }: { prop: PropSettings; st: PropStatus 
               <>
                 Balance ·{" "}
                 <Money className={cn(st.profit > 0.004 && "text-pos", st.profit < -0.004 && "text-neg")}>{fmtMoney(st.profit, { sign: true })}</Money>
+                {st.withdrawn > 0 && <> · after {fmtMoney(st.withdrawn)} paid out</>}
               </>
             }
           />

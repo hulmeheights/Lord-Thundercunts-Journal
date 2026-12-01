@@ -1,6 +1,15 @@
 import type { PropSettings, Trade } from "../types";
 import { dailySeries } from "./stats";
 import { dayKey } from "./time";
+import { firmKey, type LedgerEntry } from "./ledger";
+
+/** Money taken out of the tracked account: its firm's payouts (gross) from the start date on. */
+export function propWithdrawals(ledger: readonly LedgerEntry[], prop: PropSettings): { day: string; amount: number }[] {
+  if (prop.phase !== "funded" || !prop.firm.trim()) return [];
+  return ledger
+    .filter((e) => e.kind === "payout" && e.day >= prop.startDate && firmKey(e.firm) === firmKey(prop.firm) && e.amount > 0)
+    .map((e) => ({ day: e.day, amount: e.amount }));
+}
 
 export const PROP_PRESETS: Record<"50K" | "100K" | "150K", Omit<PropSettings, "enabled" | "firm" | "phase" | "startDate" | "accountIds" | "preset">> = {
   "50K": { startBalance: 50_000, profitTarget: 3_000, maxLossLimit: 2_000, dailyLossLimit: 1_000, consistencyPct: 50, maxContracts: 5 },
@@ -29,6 +38,8 @@ export type PropStatus = {
   /** The first day the balance closed at or below the line, if it ever did. */
   breachDay: string | null;
   dailyPnls: number[];
+  /** Payouts taken out of the account so far (gross). */
+  withdrawn: number;
   /** Close by close: the balance, and the max loss in force after that close. Starts with the opening balance. */
   path: { day: string; balance: number; floor: number }[];
 };
@@ -37,13 +48,19 @@ export type PropStatus = {
  * Replays the account day by day with an end-of-day trailing max loss that
  * locks at the starting balance (Topstep-style).
  */
-export function propStatus(trades: Trade[], prop: PropSettings, tz: string): PropStatus {
+export function propStatus(trades: Trade[], prop: PropSettings, tz: string, withdrawals: readonly { day: string; amount: number }[] = []): PropStatus {
   const scoped = trades.filter((t) => {
     if (dayKey(t.exitTime, tz) < prop.startDate) return false;
     if (prop.accountIds.length && (!t.accountId || !prop.accountIds.includes(t.accountId))) return false;
     return true;
   });
-  const days = dailySeries(scoped, tz);
+  const traded = dailySeries(scoped, tz);
+  // A payout leaves the account at the end of its day: a day with only a payout still steps the balance down.
+  const out = new Map<string, number>();
+  for (const w of withdrawals) if (w.day >= prop.startDate) out.set(w.day, (out.get(w.day) ?? 0) + w.amount);
+  const tradedDays = new Set(traded.map((d) => d.day));
+  const days = [...traded, ...[...out.keys()].filter((d) => !tradedDays.has(d)).map((day) => ({ day, net: 0 }) as (typeof traded)[number])].sort((a, b) => (a.day < b.day ? -1 : 1));
+  let withdrawn = 0;
   const today = dayKey(new Date(), tz);
   let balance = prop.startBalance;
   let highWater = prop.startBalance;
@@ -62,6 +79,16 @@ export function propStatus(trades: Trade[], prop: PropSettings, tz: string): Pro
       highWater = Math.max(highWater, balance);
       floor = Math.min(highWater - prop.maxLossLimit, prop.startBalance);
     }
+    const paid = out.get(d.day) ?? 0;
+    if (paid > 0) {
+      // The payout comes off the balance; the max loss stays where it is (it never comes back down).
+      balance -= paid;
+      withdrawn += paid;
+      if (balance < floor) {
+        breached = true;
+        breachDay ??= d.day;
+      }
+    }
     bestDay = Math.max(bestDay, d.net);
     path.push({ day: d.day, balance, floor });
   }
@@ -71,7 +98,7 @@ export function propStatus(trades: Trade[], prop: PropSettings, tz: string): Pro
   const pct = prop.consistencyPct ? prop.consistencyPct / 100 : null;
   const requiredProfit =
     prop.profitTarget != null ? Math.max(prop.profitTarget, pct && bestDay > 0 ? bestDay / pct : 0) : null;
-  const avgDay = days.length ? days.reduce((s, d) => s + d.net, 0) / days.length : 0;
+  const avgDay = traded.length ? traded.reduce((s, d) => s + d.net, 0) / traded.length : 0;
   const remaining = requiredProfit != null ? requiredProfit - profit : null;
 
   return {
@@ -88,12 +115,13 @@ export function propStatus(trades: Trade[], prop: PropSettings, tz: string): Pro
     consistencyShare,
     consistencyOk: pct && consistencyShare !== null ? consistencyShare <= pct : null,
     requiredProfit,
-    tradingDays: days.length,
+    tradingDays: traded.length,
+    withdrawn,
     avgDay,
     daysToTarget: remaining != null && remaining > 0 && avgDay > 0 ? Math.ceil(remaining / avgDay) : remaining != null && remaining <= 0 ? 0 : null,
     breached,
     breachDay,
-    dailyPnls: days.map((d) => d.net),
+    dailyPnls: traded.map((d) => d.net),
     path,
   };
 }
