@@ -60,7 +60,7 @@ function resolveSymbol(raw: string): { symbol: string; root: string } {
   return { symbol, root: rootFromSymbol(symbol.replace(/^[/@]/, "")) };
 }
 
-export type ImportResult = { ok?: boolean; added?: number; duplicates?: number; botHidden?: number; unknownRoots?: string[]; error?: string };
+export type ImportResult = { ok?: boolean; added?: number; duplicates?: number; botHidden?: number; restored?: number; unknownRoots?: string[]; error?: string };
 
 /**
  * Imports one chunk of a parsed export. Every row gets a deterministic ID, so
@@ -147,8 +147,11 @@ export async function importChunk(input: z.input<typeof Payload>): Promise<Impor
   // The bot's own trades in this file are the strategy's, not yours: kept out of the journal.
   const { hideBotCopies } = await import("../data/botCopies");
   const hidden = await hideBotCopies().catch(() => 0);
+  // Grades and notes remembered from a cleared account go back on the same trades.
+  const { restoreRemembered } = await import("../data/tradeMemory");
+  const restored = await restoreRemembered().catch(() => 0);
   revalidatePath("/", "layout");
-  return { ok: true, added, duplicates: items.length - added, botHidden: hidden };
+  return { ok: true, added, duplicates: items.length - added, botHidden: hidden, restored };
 }
 
 /**
@@ -181,4 +184,17 @@ export async function deleteImport(id: string): Promise<{ ok?: true; removed?: n
   }
   revalidatePath("/", "layout");
   return { ok: true, removed: gone.length + fills.length };
+}
+
+/**
+ * Clear every imported trade of one account, remembering each one's grade and notes so
+ * they go back on when you import the account again. Synced trades are left alone.
+ */
+export async function clearAccountImports(key: string): Promise<{ ok?: true; removed?: number; remembered?: number; error?: string }> {
+  await assertSession();
+  const k = z.string().min(1).max(80).parse(key);
+  const { clearAccountImports: clear } = await import("../data/tradeMemory");
+  const r = await clear(k);
+  revalidatePath("/", "layout");
+  return { ok: true, removed: r.removed, remembered: r.remembered };
 }

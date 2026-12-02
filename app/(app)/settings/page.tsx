@@ -13,6 +13,8 @@ import { AiToggle, ProfileForm, RitualEditor, RulesForm, VocabEditor } from "@/c
 import { Security } from "@/components/settings/Security";
 import { DataControls } from "@/components/settings/DataControls";
 import { Imports } from "@/components/settings/Imports";
+import { ImportedAccounts } from "@/components/settings/ImportedAccounts";
+import { importedAccounts, rememberedWaiting } from "@/lib/data/tradeMemory";
 import { listImports } from "@/lib/data/imports";
 import { Sub } from "@/components/settings/ui";
 import { Appearance } from "@/components/settings/Appearance";
@@ -185,6 +187,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </Section>
 
       <Section id="data" n={11} label="Your data">
+        {await (async () => {
+          const [accts, wait] = await Promise.all([importedAccounts(), rememberedWaiting()]);
+          if (!accts.length && !Object.keys(wait).length) return null;
+          return (
+            <>
+              <Sub>Imported accounts</Sub>
+              <ImportedAccounts items={accts.map((a) => ({ ...a, waiting: wait[a.key] ?? 0 }))} waiting={Object.entries(wait).map(([key, n]) => ({ key, n }))} />
+            </>
+          );
+        })()}
         <div className="mb-12 max-w-3xl">
           <Sub>Imports · newest first</Sub>
           <Imports

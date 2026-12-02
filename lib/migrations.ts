@@ -931,4 +931,26 @@ export const MIGRATIONS: { version: number; sql: string }[] = [
       alter table prop_ledger add column if not exists share numeric(5, 2) check (share is null or (share > 0 and share <= 100));
     `,
   },
+  {
+    version: 50,
+    sql: /* sql */ `
+      -- Grades and notes kept from imported trades you cleared, put back when the same trades are imported again.
+      -- fp: account number | contract root | direction | entry minute (UTC) | quantity.
+      create table if not exists trade_memory (
+        fp text primary key,
+        account_key text not null,
+        setups text[] not null default '{}',
+        tags text[] not null default '{}',
+        mistakes text[] not null default '{}',
+        emotion text,
+        rating int,
+        grade text,
+        notes text,
+        planned_risk double precision,
+        followed_plan boolean,
+        chart_url text,
+        saved_at timestamptz not null default now()
+      );
+    `,
+  },
 ];
