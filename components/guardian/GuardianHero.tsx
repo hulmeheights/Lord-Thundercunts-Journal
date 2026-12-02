@@ -91,6 +91,9 @@ export function GuardianHero({ prop, st }: { prop: PropSettings; st: PropStatus 
                 Balance ·{" "}
                 <Money className={cn(st.profit > 0.004 && "text-pos", st.profit < -0.004 && "text-neg")}>{fmtMoney(st.profit, { sign: true })}</Money>
                 {st.withdrawn > 0 && <> · after {fmtMoney(st.withdrawn)} paid out</>}
+                {st.journalBalance != null && (
+                  <> · from TopstepX · journal {fmtMoney(Math.abs(st.journalBalance - st.balance), { cents: true })} {st.journalBalance < st.balance ? "lower" : "higher"}</>
+                )}
               </>
             }
           />

@@ -8,7 +8,8 @@ import { guardianFacts } from "@/lib/analytics/lines";
 import { personalLine } from "@/lib/data/lines";
 import { GRAINS, mindSummary, mindTimeline, type Grain, type MindRow } from "@/lib/analytics/mind";
 import { addDays, todayKey } from "@/lib/analytics/time";
-import { propStatus, propWithdrawals, sameAccountIds, simulateProp } from "@/lib/analytics/prop";
+import { propStatus, propWithdrawals, sameAccountIds, simulateProp, withLiveBalance } from "@/lib/analytics/prop";
+import { liveBalance } from "@/lib/data/propLive";
 import { FIRM_SUGGESTIONS, firmKey, summarizeLedger } from "@/lib/analytics/ledger";
 import { Section } from "@/components/m";
 import { SectionIndex } from "@/components/m/SectionIndex";
@@ -45,7 +46,7 @@ export default async function GuardianPage({ searchParams }: { searchParams: Pro
     listJournalDays(from, today),
   ]);
 
-  const st = prop.enabled ? propStatus(trades, prop, tz, propWithdrawals(ledger, prop)) : null;
+  const st = prop.enabled ? withLiveBalance(propStatus(trades, prop, tz, propWithdrawals(ledger, prop)), prop, await liveBalance(prop)) : null;
   // A breached account has no future to simulate: every path would start below the line.
   const mc = st && !st.breached ? simulateProp(st, prop, { sims: 4000, horizon: 30 }) : null;
   const target = st && prop.profitTarget !== null ? prop.startBalance + (st.requiredProfit ?? prop.profitTarget) : null;

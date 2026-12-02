@@ -55,6 +55,8 @@ export type PropStatus = {
   dailyPnls: number[];
   /** Payouts taken out of the account so far (gross). */
   withdrawn: number;
+  /** Set when the balance was taken from TopstepX: what the journal's trades alone add up to. */
+  journalBalance?: number;
   /** Close by close: the balance, and the max loss in force after that close. Starts with the opening balance. */
   path: { day: string; balance: number; floor: number }[];
 };
@@ -228,5 +230,26 @@ export function simulateProp(
     openProb: (sims - pass - bust) / sims,
     medianDaysToPass: passDays.length ? passDays[Math.floor(passDays.length / 2)]! : null,
     bands,
+  };
+}
+
+/**
+ * Trust the broker: put TopstepX's own balance on the account, keeping the journal's
+ * figure alongside so a missing or extra trade shows up as a gap rather than a wrong cushion.
+ */
+export function withLiveBalance(st: PropStatus, prop: PropSettings, live: { balance: number } | null): PropStatus {
+  if (!live || !Number.isFinite(live.balance) || Math.abs(live.balance - st.balance) < 0.5) return st;
+  const balance = Math.round(live.balance * 100) / 100;
+  const last = st.path[st.path.length - 1];
+  const path = last ? [...st.path.slice(0, -1), { ...last, balance }] : st.path;
+  return {
+    ...st,
+    balance,
+    profit: balance - prop.startBalance,
+    cushion: balance - st.floor,
+    cushionPct: prop.maxLossLimit ? (balance - st.floor) / prop.maxLossLimit : 0,
+    breached: st.breached || balance <= st.floor,
+    journalBalance: st.balance,
+    path,
   };
 }

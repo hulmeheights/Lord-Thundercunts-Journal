@@ -5,7 +5,7 @@ import { summarize, dailySeries, byTradeNumber } from "../lib/analytics/stats";
 import { evaluateRules } from "../lib/analytics/rules";
 import { detectTilt } from "../lib/analytics/tilt";
 import { runWhatIf } from "../lib/analytics/whatif";
-import { propStatus, sameAccountIds, simulateProp } from "../lib/analytics/prop";
+import { propStatus, sameAccountIds, simulateProp, withLiveBalance } from "../lib/analytics/prop";
 import { addDays, dayKey, startOfWeek, endOfMonth, weekdayIndex, minuteOfDay } from "../lib/analytics/time";
 
 const TZ = "America/New_York";
@@ -167,4 +167,17 @@ test("an account synced and imported from a file counts as one", () => {
     { id: "projectx:2", name: "50KTC-V2-84249-99999999" },
   ];
   assert.deepEqual(sameAccountIds(["projectx:1"], accts).sort(), ["import:express-84249-48308235", "projectx:1"]);
+});
+
+test("TopstepX's own balance wins, and the journal's gap is kept", () => {
+  const prop = {
+    enabled: true, firm: "Topstep", preset: "50K" as const, phase: "funded" as const, startBalance: 50000,
+    profitTarget: null, maxLossLimit: 2000, dailyLossLimit: null, consistencyPct: null, maxContracts: null,
+    startDate: "2026-01-01", accountIds: [],
+  };
+  const st = withLiveBalance(propStatus([trade("2026-10-05", "10:00", 2500)], prop, TZ, [{ day: "2026-10-07", amount: 1224 }]), prop, { balance: 51651.55 });
+  assert.equal(st.balance, 51651.55);
+  assert.equal(st.journalBalance, 51276);
+  assert.equal(Math.round(st.cushion * 100) / 100, 1651.55);
+  assert.equal(st.path.at(-1)!.balance, 51651.55);
 });
