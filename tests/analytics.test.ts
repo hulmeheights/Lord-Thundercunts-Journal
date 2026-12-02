@@ -5,7 +5,7 @@ import { summarize, dailySeries, byTradeNumber } from "../lib/analytics/stats";
 import { evaluateRules } from "../lib/analytics/rules";
 import { detectTilt } from "../lib/analytics/tilt";
 import { runWhatIf } from "../lib/analytics/whatif";
-import { propStatus, simulateProp } from "../lib/analytics/prop";
+import { propStatus, sameAccountIds, simulateProp } from "../lib/analytics/prop";
 import { addDays, dayKey, startOfWeek, endOfMonth, weekdayIndex, minuteOfDay } from "../lib/analytics/time";
 
 const TZ = "America/New_York";
@@ -158,4 +158,13 @@ test("a funded payout comes off the balance and the cushion", () => {
   assert.equal(st.cushion, 2200);
   assert.equal(st.tradingDays, 3);
   assert.equal(st.breached, false);
+});
+
+test("an account synced and imported from a file counts as one", () => {
+  const accts = [
+    { id: "projectx:1", name: "50KTC-V2-84249-48308235" },
+    { id: "import:express-84249-48308235", name: "Express 84249-48308235" },
+    { id: "projectx:2", name: "50KTC-V2-84249-99999999" },
+  ];
+  assert.deepEqual(sameAccountIds(["projectx:1"], accts).sort(), ["import:express-84249-48308235", "projectx:1"]);
 });

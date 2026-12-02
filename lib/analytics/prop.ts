@@ -3,6 +3,21 @@ import { dailySeries } from "./stats";
 import { dayKey } from "./time";
 import { firmKey, type LedgerEntry } from "./ledger";
 
+/**
+ * The same account can arrive under several ids: synced from TopstepX, and imported
+ * from a file (which keys it by name). Widen the picked accounts to every id whose
+ * account number (or, without one, whose name) matches, so no day goes missing.
+ */
+export function sameAccountIds(picked: readonly string[], accounts: readonly { id: string; name: string; externalId?: string }[]): string[] {
+  const keyOf = (a: { name: string; externalId?: string }) => {
+    // The account number: the last run of 6+ digits in the name (TopstepX's names end in it).
+    const num = (a.name.match(/\d{6,}/g) ?? []).at(-1);
+    return num ? `#${num}` : a.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  };
+  const keys = new Set(accounts.filter((a) => picked.includes(a.id)).map(keyOf).filter(Boolean));
+  return [...new Set([...picked, ...accounts.filter((a) => keys.has(keyOf(a))).map((a) => a.id)])];
+}
+
 /** Money taken out of the tracked account: its firm's payouts (gross) from the start date on. */
 export function propWithdrawals(ledger: readonly LedgerEntry[], prop: PropSettings): { day: string; amount: number }[] {
   if (prop.phase !== "funded" || !prop.firm.trim()) return [];

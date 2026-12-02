@@ -8,7 +8,7 @@ import { guardianFacts } from "@/lib/analytics/lines";
 import { personalLine } from "@/lib/data/lines";
 import { GRAINS, mindSummary, mindTimeline, type Grain, type MindRow } from "@/lib/analytics/mind";
 import { addDays, todayKey } from "@/lib/analytics/time";
-import { propStatus, propWithdrawals, simulateProp } from "@/lib/analytics/prop";
+import { propStatus, propWithdrawals, sameAccountIds, simulateProp } from "@/lib/analytics/prop";
 import { FIRM_SUGGESTIONS, firmKey, summarizeLedger } from "@/lib/analytics/ledger";
 import { Section } from "@/components/m";
 import { SectionIndex } from "@/components/m/SectionIndex";
@@ -31,7 +31,8 @@ export const metadata = { title: "Guardian" };
 export default async function GuardianPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const settings = await getSettings();
-  const prop = settings.prop;
+  const brokerAccounts = await listBrokerAccounts();
+  const prop = settings.prop.accountIds.length ? { ...settings.prop, accountIds: sameAccountIds(settings.prop.accountIds, brokerAccounts) } : settings.prop;
   const tz = settings.profile.timezone;
   const today = todayKey(tz);
   // Three years is plenty for the year-by-year view.
